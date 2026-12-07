@@ -40,3 +40,4 @@ jobs:
         IG_PASSWORD: ${{ secrets.IG_PASSWORD }}
         IG_DRY_RUN: "true" # Keep this true until you are ready to post for real
       run: python main.py
+#updated
