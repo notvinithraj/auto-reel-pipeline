@@ -4,3 +4,4 @@ instagrapi>=2.1
 gTTS>=2.5
 Pillow>=10.0
 python-dotenv>=1.0
+
