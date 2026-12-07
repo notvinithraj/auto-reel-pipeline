@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reddit-reels"
+version = "1.0.0"
+description = "Turn trending Reddit posts into 30-second vertical videos and publish them to Instagram."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "praw>=7.7,<9",
+    "openai>=1.40",
+    "moviepy>=1.0.3,<2",
+    "instagrapi>=2.1",
+    "gTTS>=2.5",
+    "Pillow>=10.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+reddit-reels = "reddit_reels.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["reddit_reels*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
