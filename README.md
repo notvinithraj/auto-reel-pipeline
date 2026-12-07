@@ -5,14 +5,14 @@ Turns a trending Reddit post into a ~30-second vertical video and, if you want, 
 The pipeline:
 
 ```
-Reddit (praw)  →  script (OpenAI)  →  voice (OpenAI TTS / gTTS / espeak)  →  video (moviepy + Pillow)  →  Instagram (instagrapi)
+Reddit (public JSON)  →  script (OpenAI)  →  voice (OpenAI TTS / gTTS / espeak)  →  video (moviepy + Pillow)  →  Instagram (instagrapi)
 ```
 
 Every stage has a safe offline path, so the whole thing runs end to end without any credentials:
 
-| Stage | With credentials | Without |
+| Stage | Live | Offline |
 | --- | --- | --- |
-| Reddit | `praw` hot listing, filtered by score | `data/sample_posts.json` (`--offline`) |
+| Reddit | public JSON hot listing, filtered by score | `data/sample_posts.json` (`--offline`) |
 | Script | OpenAI chat completion returning JSON | deterministic template script |
 | Voice | OpenAI TTS (`gpt-4o-mini-tts`) | gTTS if the network allows it, otherwise `espeak-ng` |
 | Video | always local | always local |
@@ -24,7 +24,7 @@ Every stage has a safe offline path, so the whole thing runs end to end without 
 - `ffmpeg` / `ffprobe` on `PATH`
 - `espeak-ng` (offline TTS fallback)
 - A font (DejaVu Sans Bold is installed by `fonts-dejavu-core`)
-- Optional: Reddit API app, OpenAI API key, Instagram account
+- Optional: OpenAI API key, Instagram account
 
 ## Install
 
@@ -48,10 +48,10 @@ cp .env.example .env
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | — | Reddit "script" app credentials |
-| `REDDIT_USER_AGENT` | `reddit-reels/1.0 ...` | Reddit requires a descriptive user agent |
+| `REDDIT_USER_AGENT` | `reddit-reels/1.0 (by /u/unknown)` | Reddit blocks generic agents; include your username |
 | `REDDIT_SUBREDDITS` | `popular` | Comma-separated list, e.g. `AskReddit,tifu` |
 | `REDDIT_MIN_SCORE` | `500` | Minimum upvotes to consider a post |
+| `REDDIT_TIMEOUT` | `15` | Per-request timeout in seconds |
 | `OPENAI_API_KEY` | — | Enables AI scripts and OpenAI TTS |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Script model |
 | `OPENAI_TTS_MODEL` / `OPENAI_TTS_VOICE` | `gpt-4o-mini-tts` / `alloy` | Voice model and voice |
@@ -86,6 +86,8 @@ python main.py run --offline --tts-provider espeak
 IG_DRY_RUN=false python main.py run --upload
 ```
 
+Reddit is read through its public JSON endpoints, so no API key or OAuth app is needed. `--offline` skips the network entirely.
+
 `--upload` alone is not enough to publish: `IG_DRY_RUN=true` still forces a validated dry run. Both switches must allow it.
 
 ## Output
@@ -109,7 +111,7 @@ Caption cards are timed to the real duration of each TTS clip, so the text stays
 
 | Module | Responsibility |
 | --- | --- |
-| `reddit_source.py` | praw client, filtering, offline fixture |
+| `reddit_source.py` | public JSON client, filtering, offline fixture |
 | `script_writer.py` | OpenAI JSON script with validation, template fallback |
 | `tts.py` | OpenAI / gTTS / espeak-ng synthesis, duration probing |
 | `video_renderer.py` | Pillow frame design, caption chunking, moviepy encoding |
@@ -129,7 +131,7 @@ The suite renders real video with real ffmpeg and real espeak audio; only the In
 
 - **`ffprobe not found`** — install `ffmpeg`.
 - **`No usable font found`** — install `fonts-dejavu-core` or set `VIDEO_FONT_PATH`.
-- **Reddit 401/403** — check the client id/secret and user agent; use `--offline` to keep working.
+- **Reddit 403 / 429** — public JSON endpoints block many cloud/datacenter IPs and generic user agents. Set a descriptive `REDDIT_USER_AGENT`, wait out 429s, or use `--offline`.
 - **gTTS fails** — it needs outbound access to Google Translate. `auto` falls back to `espeak-ng`.
 - **Instagram login challenge** — complete 2FA and set `IG_2FA_CODE`, or delete `.sessions/instagram.json` and retry from the same IP.
 - **Video rejected by Instagram** — the uploader checks 3–90 s, 9:16, MP4, audio track, and the 100 MB limit before uploading.

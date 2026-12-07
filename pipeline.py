@@ -12,7 +12,7 @@ from pathlib import Path
 from .config import AppConfig
 from .instagram_uploader import InstagramUploader
 from .models import PipelineResult, Post, UploadResult
-from .reddit_source import RedditError, RedditSource, load_sample_posts, pick_post
+from .reddit_source import RedditSource, load_sample_posts, pick_post
 from .script_writer import ScriptWriter
 from .tts import TextToSpeech
 from .utils import slugify, write_json
@@ -126,12 +126,7 @@ class ReelPipeline:
             log.info("Offline mode: using bundled sample posts.")
             return pick_post(load_sample_posts(), seed=seed)
         if post_url:
-            if not self.config.reddit.has_credentials:
-                raise RedditError("--post-url needs REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET.")
             return self.reddit.fetch_by_url(post_url)
-        if not self.config.reddit.has_credentials:
-            log.warning("Reddit credentials missing; falling back to offline sample posts.")
-            return pick_post(load_sample_posts(), seed=seed)
         return pick_post(self.reddit.fetch_trending(limit=10, subreddits=subreddits), seed=seed)
 
     def _work_dir(self, post: Post) -> Path:

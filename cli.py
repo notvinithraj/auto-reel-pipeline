@@ -21,7 +21,7 @@ from .video_renderer import RenderError, find_font
 
 log = logging.getLogger("reddit_reels")
 
-PACKAGES = ("praw", "openai", "moviepy", "instagrapi", "gTTS", "Pillow", "python-dotenv")
+PACKAGES = ("openai", "moviepy", "instagrapi", "gTTS", "Pillow", "python-dotenv")
 BINARIES = ("ffmpeg", "ffprobe", "espeak-ng")
 
 
@@ -148,8 +148,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         line("fail", "font", str(exc))
 
     print("\nConfiguration")
-    line("ok" if config.reddit.has_credentials else "warn", "Reddit API",
-         "credentials present" if config.reddit.has_credentials else "missing (use --offline)")
+    user_agent = config.reddit.user_agent
+    if "unknown" in user_agent:
+        line("warn", "Reddit source", "public JSON · set REDDIT_USER_AGENT with your username")
+    else:
+        line("ok", "Reddit source", f"public JSON · UA: {user_agent}")
     line("ok" if config.openai.enabled else "warn", "OpenAI",
          config.openai.model if config.openai.enabled else "no OPENAI_API_KEY (template scripts)")
     line("ok", "TTS provider", config.tts.provider)

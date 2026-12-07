@@ -34,12 +34,11 @@ def test_public_summary_hides_secrets(tmp_path, monkeypatch):
     env = tmp_path / ".env"
     env.write_text("")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-super-secret")
-    monkeypatch.setenv("REDDIT_CLIENT_SECRET", "reddit-secret")
     monkeypatch.setenv("IG_PASSWORD", "ig-secret")
 
     summary = AppConfig.load(env).public_summary()
     dumped = json.dumps(summary)
-    for secret in ("sk-super-secret", "reddit-secret", "ig-secret"):
+    for secret in ("sk-super-secret", "ig-secret"):
         assert secret not in dumped
     assert summary["openai"]["enabled"] is True
 

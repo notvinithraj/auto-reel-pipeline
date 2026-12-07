@@ -9,6 +9,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_REDDIT_USER_AGENT = "reddit-reels/1.0 (by /u/unknown)"
 DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
 
 
@@ -41,6 +42,16 @@ def _env_int(name: str, default: int) -> int:
         raise ConfigError(f"{name} must be an integer, got {raw!r}") from exc
 
 
+def _env_float(name: str, default: float) -> float:
+    raw = _env(name)
+    if raw is None:
+        return default
+    try:
+        return float(raw)
+    except ValueError as exc:
+        raise ConfigError(f"{name} must be a number, got {raw!r}") from exc
+
+
 def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
     raw = _env(name)
     if not raw:
@@ -56,18 +67,11 @@ def _resolve_path(value: str | None, default: Path) -> Path:
 
 @dataclass(frozen=True)
 class RedditConfig:
-    client_id: str | None = None
-    client_secret: str | None = None
-    user_agent: str = "reddit-reels/1.0 (by /u/unknown)"
-    username: str | None = None
-    password: str | None = None
+    user_agent: str = DEFAULT_REDDIT_USER_AGENT
     subreddits: tuple[str, ...] = ("popular",)
     min_score: int = 500
     fetch_limit: int = 100
-
-    @property
-    def has_credentials(self) -> bool:
-        return bool(self.client_id and self.client_secret)
+    timeout: float = 15.0
 
 
 @dataclass(frozen=True)
@@ -162,15 +166,12 @@ class AppConfig:
 
         return cls(
             reddit=RedditConfig(
-                client_id=_env("REDDIT_CLIENT_ID"),
-                client_secret=_env("REDDIT_CLIENT_SECRET"),
-                user_agent=_env("REDDIT_USER_AGENT", "reddit-reels/1.0 (by /u/unknown)")
-                or "reddit-reels/1.0 (by /u/unknown)",
-                username=_env("REDDIT_USERNAME"),
-                password=_env("REDDIT_PASSWORD"),
+                user_agent=_env("REDDIT_USER_AGENT", DEFAULT_REDDIT_USER_AGENT)
+                or DEFAULT_REDDIT_USER_AGENT,
                 subreddits=_env_list("REDDIT_SUBREDDITS", ("popular",)),
                 min_score=_env_int("REDDIT_MIN_SCORE", 500),
                 fetch_limit=_env_int("REDDIT_FETCH_LIMIT", 100),
+                timeout=_env_float("REDDIT_TIMEOUT", 15.0),
             ),
             openai=OpenAIConfig(
                 api_key=_env("OPENAI_API_KEY"),
@@ -207,7 +208,7 @@ class AppConfig:
             "reddit": {
                 "subreddits": list(self.reddit.subreddits),
                 "min_score": self.reddit.min_score,
-                "credentials": self.reddit.has_credentials,
+                "source": "public-json",
             },
             "openai": {"model": self.openai.model, "enabled": self.openai.enabled},
             "tts": {"provider": self.tts.provider, "language": self.tts.language},
