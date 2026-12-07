@@ -1,0 +1,99 @@
+{
+  "created_at": "2026-12-07T12:48:27.687573+00:00",
+  "elapsed_seconds": 42.52,
+  "offline": true,
+  "config": {
+    "reddit": {
+      "subreddits": [
+        "popular"
+      ],
+      "min_score": 500,
+      "source": "public-json"
+    },
+    "openai": {
+      "model": "gpt-4o-mini",
+      "enabled": false
+    },
+    "tts": {
+      "provider": "auto",
+      "language": "en"
+    },
+    "video": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30,
+      "target_seconds": 30.0,
+      "handle": "@reddit.reels"
+    },
+    "instagram": {
+      "username": null,
+      "dry_run": true,
+      "credentials": false
+    },
+    "output_dir": "/workspaces/auto-reel-pipeline/output"
+  },
+  "post": {
+    "id": "s1a2mple01",
+    "title": "My landlord installed a camera in the shared laundry room and denied it for six months",
+    "body": "I rent a small apartment above a shop. In March I noticed a blinking light above the dryer. I asked the landlord and he said it was a motion sensor for the lights. It was not. Last week the building inspector came for an unrelated complaint and found a camera pointing straight at the folding table. The landlord's story changed three times in one conversation. He is now claiming the camera was only there for a week. I have photos of the blinking light from April, May, and June. The other tenants are furious. One neighbour says she changed clothes in that room. The inspector told us to keep a written log. We have started one and it is already nine pages long.",
+    "subreddit": "LegalAdvice",
+    "author": "throwaway_laundry",
+    "score": 48200,
+    "permalink": "/r/LegalAdvice/comments/s1a2mple01/",
+    "url": "https://www.reddit.com/r/LegalAdvice/comments/s1a2mple01/",
+    "created_utc": 0.0
+  },
+  "script": {
+    "hook": "Wait until you hear what happened in r/LegalAdvice.",
+    "scenes": [
+      {
+        "narration": "Wait until you hear what happened in r/LegalAdvice.",
+        "on_screen": "Wait until you hear"
+      },
+      {
+        "narration": "I rent a small apartment above a shop.",
+        "on_screen": "I rent a small apartment"
+      },
+      {
+        "narration": "In March I noticed a blinking light above the dryer.",
+        "on_screen": "In March I noticed"
+      },
+      {
+        "narration": "I asked the landlord and he said it was a motion sensor for the lights.",
+        "on_screen": "I asked the landlord"
+      },
+      {
+        "narration": "Last week the building inspector came for an unrelated complaint and found a camera pointing straight at the folding table.",
+        "on_screen": "Last week the building inspector"
+      },
+      {
+        "narration": "The landlord's story changed three times in one conversation.",
+        "on_screen": "The landlord's story changed three"
+      }
+    ],
+    "caption": "My landlord installed a camera in the shared laundry room and denied it for six months",
+    "hashtags": [
+      "#reddit",
+      "#redditstories",
+      "#storytime",
+      "#reels",
+      "#viral",
+      "#LegalAdvice"
+    ],
+    "source_post_id": "s1a2mple01",
+    "model": "offline-template"
+  },
+  "video": {
+    "path": "/workspaces/auto-reel-pipeline/output/20261207-124745-my-landlord-installed-a-camera-in-the-sh/video.mp4",
+    "duration": 32.0,
+    "width": 1080,
+    "height": 1920,
+    "caption_cards": 6
+  },
+  "upload": {
+    "uploaded": false,
+    "reason": "not requested (pass --upload to publish)",
+    "media_id": null,
+    "permalink": null
+  }
+}

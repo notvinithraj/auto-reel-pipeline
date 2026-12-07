@@ -1,0 +1,40 @@
+{
+  "hook": "Wait until you hear what happened in r/LegalAdvice.",
+  "scenes": [
+    {
+      "narration": "Wait until you hear what happened in r/LegalAdvice.",
+      "on_screen": "Wait until you hear"
+    },
+    {
+      "narration": "I rent a small apartment above a shop.",
+      "on_screen": "I rent a small apartment"
+    },
+    {
+      "narration": "In March I noticed a blinking light above the dryer.",
+      "on_screen": "In March I noticed"
+    },
+    {
+      "narration": "I asked the landlord and he said it was a motion sensor for the lights.",
+      "on_screen": "I asked the landlord"
+    },
+    {
+      "narration": "Last week the building inspector came for an unrelated complaint and found a camera pointing straight at the folding table.",
+      "on_screen": "Last week the building inspector"
+    },
+    {
+      "narration": "The landlord's story changed three times in one conversation.",
+      "on_screen": "The landlord's story changed three"
+    }
+  ],
+  "caption": "My landlord installed a camera in the shared laundry room and denied it for six months",
+  "hashtags": [
+    "#reddit",
+    "#redditstories",
+    "#storytime",
+    "#reels",
+    "#viral",
+    "#LegalAdvice"
+  ],
+  "source_post_id": "s1a2mple01",
+  "model": "offline-template"
+}
