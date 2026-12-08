@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import AppConfig
+from .custom_script import load_script_file
 from .instagram_uploader import InstagramUploader
 from .models import PipelineResult, Post, UploadResult
 from .reddit_source import RedditSource, load_sample_posts, pick_post
@@ -43,15 +44,21 @@ class ReelPipeline:
         seed: int | None = None,
         upload: bool = False,
         out_dir: Path | None = None,
+        script_path: Path | None = None,
     ) -> PipelineResult:
         started = time.monotonic()
-        post = self._resolve_post(offline=offline, subreddits=subreddits, post_url=post_url, seed=seed)
+        custom = load_script_file(script_path) if script_path else None
+        if custom:
+            post = custom[0]
+            log.info("Using hand-written script: %s", script_path)
+        else:
+            post = self._resolve_post(offline=offline, subreddits=subreddits, post_url=post_url, seed=seed)
         work_dir = out_dir or self._work_dir(post)
         work_dir.mkdir(parents=True, exist_ok=True)
         log.info("Working directory: %s", work_dir)
         write_json(work_dir / "post.json", asdict(post))
 
-        script = self.writer.write(post)
+        script = custom[1] if custom else self.writer.write(post)
         write_json(work_dir / "script.json", asdict(script))
         log.info(
             "Script ready (%s words, %s scenes, model=%s)",

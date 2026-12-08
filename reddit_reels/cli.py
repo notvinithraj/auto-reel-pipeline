@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import __version__
 from .config import AppConfig, ConfigError
+from .custom_script import CustomScriptError
 from .instagram_uploader import InstagramError
 from .pipeline import PipelineError, ReelPipeline
 from .reddit_source import RedditError
@@ -51,6 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--subreddits", default=None, help="Comma-separated subreddits, e.g. AskReddit,tifu")
     run.add_argument("--post-url", default=None, help="Build from a specific Reddit post URL")
     run.add_argument("--seed", type=int, default=None, help="Deterministic post selection")
+    run.add_argument("--script", default=None, help="Path to a hand-written script JSON (skips Reddit)")
     run.add_argument("--out", default=None, help="Output directory for this run")
     run.add_argument(
         "--tts-provider",
@@ -102,6 +104,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         seed=args.seed,
         upload=args.upload,
         out_dir=Path(args.out).expanduser() if args.out else None,
+        script_path=Path(args.script).expanduser() if args.script else None,
     )
 
     print()
@@ -181,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run":
             return cmd_run(args)
         return cmd_doctor(args)
-    except (ConfigError, RedditError, ScriptError, TTSError, RenderError, InstagramError, PipelineError, MediaError) as exc:
+    except (ConfigError, RedditError, ScriptError, CustomScriptError, TTSError, RenderError, InstagramError, PipelineError, MediaError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

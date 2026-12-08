@@ -207,6 +207,7 @@ def render_card(
     handle: str,
     font_path: Path,
     overlay_only: bool = False,
+    highlight: int | None = None,
 ) -> Image.Image:
     """Draw one caption card. With overlay_only the result is a transparent RGBA layer."""
     width, height = config.width, config.height
@@ -258,16 +259,20 @@ def render_card(
     line_height = _line_height(font)
     block_height = len(lines) * line_height
     start_y = caption_top + (caption_height - block_height) / 2
+    word_index = 0
+    space_width = draw.textlength(" ", font=font)
     for index, line in enumerate(lines):
         line_y = start_y + index * line_height
-        draw.text(
-            (width / 2 + 4, line_y + 6),
-            line,
-            font=font,
-            fill=(0, 0, 0, 130),
-            anchor="ma",
-        )
-        draw.text((width / 2, line_y), line, font=font, fill=(255, 255, 255, 255), anchor="ma")
+        words = line.split()
+        widths = [draw.textlength(word, font=font) for word in words]
+        x = (width - (sum(widths) + space_width * max(len(words) - 1, 0))) / 2
+        for word, word_width in zip(words, widths):
+            active = highlight is not None and word_index == highlight
+            fill = (*palette["accent"], 255) if active else (255, 255, 255, 255)
+            draw.text((x + 4, line_y + 6), word, font=font, fill=(0, 0, 0, 130), anchor="la")
+            draw.text((x, line_y), word, font=font, fill=fill, anchor="la")
+            x += word_width + space_width
+            word_index += 1
 
     # accent underline below the caption block
     bar_w = min(int(content_width * 0.32), 300)
@@ -431,8 +436,8 @@ class VideoRenderer:
             (self.config.width, self.config.height), palette, script.source_post_id, stock
         )
 
-        label = f"r/{post.subreddit}" if post and post.subreddit else "reddit"
-        if post and post.score:
+        label = script.label or (f"r/{post.subreddit}" if post and post.subreddit else "reddit")
+        if not script.label and post and post.score:
             label = f"{label}  ·  {_compact_number(post.score)}"
         title = (post.title if post else script.hook).strip()
         handle = self.config.handle
@@ -445,10 +450,10 @@ class VideoRenderer:
             elapsed += chunk.duration
         total = elapsed
 
-        cache: dict[str, object] = {"index": -1}
+        cache: dict[str, object] = {"key": None}
 
-        def overlay_for(index: int) -> tuple[np.ndarray, np.ndarray]:
-            if cache["index"] != index:
+        def overlay_for(index: int, word: int) -> tuple[np.ndarray, np.ndarray]:
+            if cache["key"] != (index, word):
                 card = render_card(
                     self.config,
                     palette,
@@ -460,16 +465,18 @@ class VideoRenderer:
                     handle=handle,
                     font_path=font_path,
                     overlay_only=True,
+                    highlight=word,
                 )
                 arr = np.asarray(card)
                 cache["rgb"] = arr[:, :, :3].astype(np.float32)
                 cache["alpha"] = arr[:, :, 3:4].astype(np.float32) / 255.0
-                cache["index"] = index
+                cache["key"] = (index, word)
             return cache["rgb"], cache["alpha"]  # type: ignore[return-value]
 
         def make_frame(t: float) -> np.ndarray:
             index = min(max(bisect.bisect_right(starts, t) - 1, 0), len(chunks) - 1)
-            rgb, alpha = overlay_for(index)
+            word = active_word(chunks[index].text, t - starts[index], chunks[index].duration)
+            rgb, alpha = overlay_for(index, word)
             frame = background.frame(t).astype(np.float32)
             return np.clip(frame * (1.0 - alpha) + rgb * alpha, 0, 255).astype(np.uint8)
 
@@ -547,6 +554,21 @@ class VideoRenderer:
             height=self.config.height,
             chunk_count=len(chunks),
         )
+
+
+def active_word(text: str, local_t: float, duration: float) -> int:
+    """Which word of a caption card is being spoken at ``local_t`` seconds into the card."""
+    words = text.split()
+    if len(words) <= 1 or duration <= 0:
+        return 0
+    weights = [len(word) + 1 for word in words]
+    position = max(0.0, min(local_t / duration, 0.999)) * sum(weights)
+    running = 0.0
+    for index, weight in enumerate(weights):
+        running += weight
+        if position < running:
+            return index
+    return len(words) - 1
 
 
 def _stable_index(key: str, modulo: int) -> int:

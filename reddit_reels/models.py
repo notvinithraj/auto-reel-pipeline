@@ -53,6 +53,7 @@ class VideoScript:
     hashtags: list[str]
     source_post_id: str
     model: str = "offline"
+    label: str = ""
 
     @property
     def narration(self) -> str:

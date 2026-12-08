@@ -106,7 +106,7 @@ class VideoConfig:
     fps: int = 30
     target_seconds: float = 30.0
     words_per_chunk: int = 4
-    handle: str = "@reddit.reels"
+    handle: str = "@rageingrid"
     font_path: Path | None = None
     scene_gap: float = 0.18
     tail_padding: float = 0.6
@@ -159,7 +159,7 @@ class AppConfig:
             fps=_env_int("VIDEO_FPS", 30),
             target_seconds=float(_env("VIDEO_TARGET_SECONDS", "30")),
             words_per_chunk=_env_int("VIDEO_WORDS_PER_CHUNK", 4),
-            handle=_env("VIDEO_HANDLE", "@reddit.reels") or "@reddit.reels",
+            handle=_env("VIDEO_HANDLE", "@rageingrid") or "@rageingrid",
             font_path=_resolve_path(font_path, Path()) if font_path else None,
             scene_gap=float(_env("VIDEO_SCENE_GAP", "0.18")),
             tail_padding=float(_env("VIDEO_TAIL_PADDING", "0.6")),
