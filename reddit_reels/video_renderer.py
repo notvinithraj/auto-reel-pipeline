@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import logging
+import math
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -204,12 +206,14 @@ def render_card(
     progress: float,
     handle: str,
     font_path: Path,
+    overlay_only: bool = False,
 ) -> Image.Image:
+    """Draw one caption card. With overlay_only the result is a transparent RGBA layer."""
     width, height = config.width, config.height
     margin = 96
     content_width = width - margin * 2
 
-    image = background.copy()
+    image = None if overlay_only else background.copy()
     overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
 
@@ -300,7 +304,97 @@ def render_card(
         anchor="mm",
     )
 
+    if overlay_only:
+        return overlay
     return Image.alpha_composite(image, overlay).convert("RGB")
+
+
+VIDEO_SUFFIXES = {".mp4", ".mov", ".webm", ".mkv"}
+
+
+def pick_stock_clip(directory: Path | None, key: str) -> Path | None:
+    """Pick a stable stock background clip from a folder, if the user dropped any in."""
+    if not directory or not Path(directory).is_dir():
+        return None
+    files = sorted(p for p in Path(directory).iterdir() if p.suffix.lower() in VIDEO_SUFFIXES)
+    if not files:
+        return None
+    return files[_stable_index(key, len(files))]
+
+
+class AnimatedBackground:
+    """A background that moves: drifting gradient + glow orbs, or a darkened stock clip.
+
+    Without stock footage it needs no downloads and no API keys: a gradient and a
+    blurred glow layer are larger than the frame and slide past each other in
+    opposite directions (parallax), so the background is always slowly moving.
+    """
+
+    PAD = 0.2  # extra canvas, as a fraction of the frame, available for drifting
+
+    def __init__(
+        self,
+        size: tuple[int, int],
+        palette: dict[str, tuple[int, int, int]],
+        key: str,
+        stock: object | None = None,
+    ) -> None:
+        self.width, self.height = size
+        self.palette = palette
+        self.stock = stock
+        self.pad_x = int(self.width * self.PAD)
+        self.pad_y = int(self.height * self.PAD)
+        big = (self.width + 2 * self.pad_x, self.height + 2 * self.pad_y)
+        self.phase = (_stable_index(key, 64) / 64.0) * math.tau
+
+        if stock is not None:
+            scale = max(self.width / stock.w, self.height / stock.h)
+            # Crop a 9:16 window out of the source first, then resize it (PIL, not moviepy:
+            # moviepy 1.x resize() breaks on Pillow >= 10).
+            self.stock_crop = (
+                min(int(round(self.width / scale)), stock.w),
+                min(int(round(self.height / scale)), stock.h),
+            )
+            self.stock_clip = stock
+            self.tint = np.array(palette["top"], dtype=np.float32)
+            return
+
+        self.base = np.asarray(
+            _vertical_gradient(big, palette["top"], palette["bottom"]).convert("RGB"), dtype=np.uint8
+        )
+        rng = np.random.default_rng(int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big"))
+        glow = Image.new("L", big, 0)
+        draw = ImageDraw.Draw(glow)
+        for _ in range(6):
+            radius = int(rng.uniform(0.22, 0.42) * big[0])
+            cx = int(rng.uniform(0.0, 1.0) * big[0])
+            cy = int(rng.uniform(0.0, 1.0) * big[1])
+            draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=int(rng.uniform(70, 130)))
+        glow = glow.filter(ImageFilter.GaussianBlur(radius=big[0] // 7))
+        self.glow = np.asarray(glow, dtype=np.float32)[:, :, None] / 255.0
+        self.accent = np.array(palette["accent"], dtype=np.float32)
+
+    def frame(self, t: float) -> np.ndarray:
+        """Return an RGB uint8 frame (height, width, 3) for time t."""
+        w, h = self.width, self.height
+        if self.stock is not None:
+            clip = self.stock_clip
+            raw = clip.get_frame(t % max(clip.duration, 0.1))
+            cw, ch = self.stock_crop
+            x0 = max((raw.shape[1] - cw) // 2, 0)
+            y0 = max((raw.shape[0] - ch) // 2, 0)
+            window = Image.fromarray(raw[y0 : y0 + ch, x0 : x0 + cw])
+            raw = np.asarray(window.resize((w, h), Image.Resampling.BILINEAR), dtype=np.float32)
+            return np.clip(raw * 0.42 + self.tint * 0.30, 0, 255).astype(np.uint8)
+
+        sx = (1 + math.sin(math.tau * t / 17.0 + self.phase)) / 2
+        sy = (1 + math.sin(math.tau * t / 23.0 + self.phase * 1.7)) / 2
+        bx, by = int(self.pad_x * sx), int(self.pad_y * sy)
+        gx, gy = self.pad_x - bx, self.pad_y - by  # glow drifts the opposite way
+        base = self.base[by : by + h, bx : bx + w].astype(np.float32)
+        glow = self.glow[gy : gy + h, gx : gx + w]
+        pulse = 0.85 + 0.15 * math.sin(math.tau * t / 5.0 + self.phase)
+        return np.clip(base + glow * self.accent * (0.55 * pulse), 0, 255).astype(np.uint8)
 
 
 class VideoRenderer:
@@ -319,9 +413,9 @@ class VideoRenderer:
         from moviepy.editor import (
             AudioClip,
             AudioFileClip,
-            ImageClip,
+            VideoClip,
+            VideoFileClip,
             concatenate_audioclips,
-            concatenate_videoclips,
         )
 
         if not speech:
@@ -329,7 +423,13 @@ class VideoRenderer:
         font_path = find_font(self.config.font_path)
         chunks = build_chunks(script, speech, self.config)
         palette = PALETTES[_stable_index(script.source_post_id, len(PALETTES))]
-        background = _background((self.config.width, self.config.height), palette)
+        stock_path = pick_stock_clip(self.config.background_dir, script.source_post_id)
+        stock = VideoFileClip(str(stock_path), audio=False) if stock_path else None
+        if stock_path:
+            log.info("Using stock background %s", stock_path.name)
+        background = AnimatedBackground(
+            (self.config.width, self.config.height), palette, script.source_post_id, stock
+        )
 
         label = f"r/{post.subreddit}" if post and post.subreddit else "reddit"
         if post and post.score:
@@ -338,27 +438,43 @@ class VideoRenderer:
         handle = self.config.handle
 
         log.info("Rendering %s caption cards at %sx%s", len(chunks), self.config.width, self.config.height)
-        images: list[Image.Image] = []
-        for index, chunk in enumerate(chunks):
-            images.append(
-                render_card(
+        starts: list[float] = []
+        elapsed = 0.0
+        for chunk in chunks:
+            starts.append(elapsed)
+            elapsed += chunk.duration
+        total = elapsed
+
+        cache: dict[str, object] = {"index": -1}
+
+        def overlay_for(index: int) -> tuple[np.ndarray, np.ndarray]:
+            if cache["index"] != index:
+                card = render_card(
                     self.config,
                     palette,
                     background,
                     subreddit_label=label,
                     title=title,
-                    caption=chunk.text,
+                    caption=chunks[index].text,
                     progress=(index + 1) / len(chunks),
                     handle=handle,
                     font_path=font_path,
+                    overlay_only=True,
                 )
-            )
+                arr = np.asarray(card)
+                cache["rgb"] = arr[:, :, :3].astype(np.float32)
+                cache["alpha"] = arr[:, :, 3:4].astype(np.float32) / 255.0
+                cache["index"] = index
+            return cache["rgb"], cache["alpha"]  # type: ignore[return-value]
 
-        clips = [
-            ImageClip(np.asarray(image)).set_duration(chunk.duration)
-            for image, chunk in zip(images, chunks)
-        ]
-        video = concatenate_videoclips(clips, method="chain").set_fps(self.config.fps)
+        def make_frame(t: float) -> np.ndarray:
+            index = min(max(bisect.bisect_right(starts, t) - 1, 0), len(chunks) - 1)
+            rgb, alpha = overlay_for(index)
+            frame = background.frame(t).astype(np.float32)
+            return np.clip(frame * (1.0 - alpha) + rgb * alpha, 0, 255).astype(np.uint8)
+
+        clips = [stock] if stock is not None else []
+        video = VideoClip(make_frame, duration=total).set_fps(self.config.fps)
 
         audio_parts = []
         for index, clip in enumerate(speech):

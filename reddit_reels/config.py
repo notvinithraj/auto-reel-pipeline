@@ -90,8 +90,10 @@ class OpenAIConfig:
 
 @dataclass(frozen=True)
 class TTSConfig:
-    provider: str = "auto"  # auto | openai | gtts | espeak
+    provider: str = "auto"  # auto | openai | edge | gtts | espeak
     language: str = "en"
+    edge_voice: str = "en-US-AndrewNeural"
+    edge_rate: str = "+0%"
     espeak_voice: str = "en-us"
     espeak_rate: int = 165
     espeak_amplitude: int = 180
@@ -110,6 +112,7 @@ class VideoConfig:
     tail_padding: float = 0.6
     preset: str = "medium"
     crf: int = 20
+    background_dir: Path | None = None
 
     def __post_init__(self) -> None:
         if self.width % 2 or self.height % 2:
@@ -162,6 +165,9 @@ class AppConfig:
             tail_padding=float(_env("VIDEO_TAIL_PADDING", "0.6")),
             preset=_env("VIDEO_PRESET", "medium") or "medium",
             crf=_env_int("VIDEO_CRF", 20),
+            background_dir=_resolve_path(
+                _env("VIDEO_BACKGROUND_DIR"), PROJECT_ROOT / "assets" / "backgrounds"
+            ),
         )
 
         return cls(
@@ -184,6 +190,8 @@ class AppConfig:
             tts=TTSConfig(
                 provider=(_env("TTS_PROVIDER", "auto") or "auto").lower(),
                 language=_env("TTS_LANGUAGE", "en") or "en",
+                edge_voice=_env("TTS_EDGE_VOICE", "en-US-AndrewNeural") or "en-US-AndrewNeural",
+                edge_rate=_env("TTS_EDGE_RATE", "+0%") or "+0%",
                 espeak_voice=_env("TTS_ESPEAK_VOICE", "en-us") or "en-us",
                 espeak_rate=_env_int("TTS_ESPEAK_RATE", 165),
                 espeak_amplitude=_env_int("TTS_ESPEAK_AMPLITUDE", 180),

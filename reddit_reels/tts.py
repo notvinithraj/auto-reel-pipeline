@@ -1,4 +1,4 @@
-"""Text-to-speech with three interchangeable providers: OpenAI, gTTS, espeak-ng."""
+"""Text-to-speech with interchangeable providers: OpenAI, edge-tts, gTTS, espeak-ng."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .utils import MediaError, media_duration, which
 
 log = logging.getLogger(__name__)
 
-PROVIDERS = ("openai", "gtts", "espeak")
+PROVIDERS = ("openai", "edge", "gtts", "espeak")
 
 
 class TTSError(RuntimeError):
@@ -52,12 +52,18 @@ class TextToSpeech:
     def _resolve_provider(self) -> str:
         requested = self.config.provider
         if requested not in ("auto", *PROVIDERS):
-            raise TTSError(f"Unknown TTS_PROVIDER={requested!r}. Choose auto, openai, gtts or espeak.")
+            raise TTSError(
+                f"Unknown TTS_PROVIDER={requested!r}. Choose auto, openai, edge, gtts or espeak."
+            )
 
         if requested == "openai":
             if not self.openai_config.enabled:
                 raise TTSError("TTS_PROVIDER=openai requires OPENAI_API_KEY.")
             return "openai"
+        if requested == "edge":
+            if not self._edge_available():
+                raise TTSError("TTS_PROVIDER=edge requires the edge-tts package (pip install edge-tts).")
+            return "edge"
         if requested == "gtts":
             if not self._gtts_works():
                 raise TTSError("TTS_PROVIDER=gtts is unavailable (no network or gTTS missing).")
@@ -70,11 +76,21 @@ class TextToSpeech:
         # auto
         if self.openai_config.enabled:
             return "openai"
+        if self._edge_available():
+            return "edge"
         if self._gtts_works():
             return "gtts"
         if which("espeak-ng"):
             return "espeak"
-        raise TTSError("No TTS provider available. Set OPENAI_API_KEY or install espeak-ng.")
+        raise TTSError("No TTS provider available. Run pip install edge-tts or install espeak-ng.")
+
+    @staticmethod
+    def _edge_available() -> bool:
+        try:
+            import edge_tts  # noqa: F401
+        except ImportError:
+            return False
+        return True
 
     def _gtts_works(self) -> bool:
         try:
@@ -99,6 +115,8 @@ class TextToSpeech:
         try:
             if provider == "openai":
                 self._openai(text, out_path)
+            elif provider == "edge":
+                self._edge(text, out_path)
             elif provider == "gtts":
                 self._gtts(text, out_path)
             else:
@@ -112,15 +130,29 @@ class TextToSpeech:
     def synthesize_scenes(self, texts: Sequence[str], out_dir: Path) -> list[SpeechClip]:
         try:
             return self._synthesize_all(texts, out_dir)
-        except TTSError as exc:
-            if self.provider != "espeak" and which("espeak-ng"):
-                log.warning("%s synthesis failed (%s); falling back to espeak-ng.", self.provider, exc)
-                self._provider = "espeak"
-                return self._synthesize_all(texts, out_dir)
-            raise
+        except TTSError as first_error:
+            error = first_error
+            failed = self.provider
+            for fallback in PROVIDERS[PROVIDERS.index(failed) + 1 :]:
+                if fallback == "openai" or not self._can_fall_back_to(fallback):
+                    continue
+                log.warning("%s synthesis failed (%s); falling back to %s.", failed, error, fallback)
+                self._provider = fallback
+                try:
+                    return self._synthesize_all(texts, out_dir)
+                except TTSError as exc:
+                    error, failed = exc, fallback
+            raise error
+
+    def _can_fall_back_to(self, provider: str) -> bool:
+        if provider == "edge":
+            return self._edge_available()
+        if provider == "gtts":
+            return self._gtts_works()
+        return bool(which("espeak-ng"))
 
     def _synthesize_all(self, texts: Sequence[str], out_dir: Path) -> list[SpeechClip]:
-        ext = {"openai": ".mp3", "gtts": ".mp3", "espeak": ".wav"}[self.provider]
+        ext = {"openai": ".mp3", "edge": ".mp3", "gtts": ".mp3", "espeak": ".wav"}[self.provider]
         clips: list[SpeechClip] = []
         for index, text in enumerate(texts):
             path = out_dir / f"scene_{index:02d}{ext}"
@@ -147,6 +179,19 @@ class TextToSpeech:
             response_format="mp3",
         )
         response.write_to_file(str(out_path))
+
+    def _edge(self, text: str, out_path: Path) -> None:
+        import asyncio
+
+        import edge_tts
+
+        async def _run() -> None:
+            communicate = edge_tts.Communicate(
+                text, self.config.edge_voice, rate=self.config.edge_rate
+            )
+            await communicate.save(str(out_path))
+
+        asyncio.run(_run())
 
     def _gtts(self, text: str, out_path: Path) -> None:
         from gtts import gTTS

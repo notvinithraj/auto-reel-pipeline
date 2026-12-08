@@ -2,6 +2,7 @@ openai>=1.40
 moviepy>=1.0.3,<2
 instagrapi>=2.1
 gTTS>=2.5
+edge-tts>=6.1
 Pillow>=10.0
 python-dotenv>=1.0
 

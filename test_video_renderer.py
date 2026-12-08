@@ -83,3 +83,25 @@ def test_render_produces_vertical_mp4(short_script, speech, tmp_path):
 def test_render_without_speech_raises(short_script, tmp_path):
     with pytest.raises(RenderError):
         VideoRenderer(VideoConfig()).render(short_script, [], tmp_path / "x.mp4")
+
+
+def test_animated_background_moves_over_time():
+    import numpy as np
+
+    from reddit_reels.video_renderer import PALETTES, AnimatedBackground
+
+    background = AnimatedBackground((180, 320), PALETTES[0], "post-1")
+    first, later = background.frame(0.0), background.frame(6.0)
+    assert first.shape == (320, 180, 3) and first.dtype == np.uint8
+    assert not np.array_equal(first, later)
+
+
+def test_pick_stock_clip_ignores_missing_or_empty_dirs(tmp_path):
+    from reddit_reels.video_renderer import pick_stock_clip
+
+    assert pick_stock_clip(None, "x") is None
+    assert pick_stock_clip(tmp_path / "nope", "x") is None
+    assert pick_stock_clip(tmp_path, "x") is None
+    (tmp_path / "a.mp4").write_bytes(b"x")
+    (tmp_path / "notes.txt").write_text("hi")
+    assert pick_stock_clip(tmp_path, "x").name == "a.mp4"
